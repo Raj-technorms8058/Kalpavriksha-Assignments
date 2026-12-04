@@ -1,3 +1,4 @@
+
 #include<stdio.h>
 #include<stdlib.h>
 #include<string.h>
@@ -29,22 +30,23 @@ struct LRUCache{
     // this points to an array containing many pointers and each pointer is of type 'struct hashmap*'
 };
 
-char *readLine(){
-    char *str=malloc(BUFFER_SIZE);
+int readLine(char *str){
     int ch;
-    if(str==NULL) return NULL; //memory allocation failed
     if(fgets(str,BUFFER_SIZE,stdin)==NULL){
-        free(str);
-        return NULL; //input taking failed
+        return 0; //input taking failed
     }
 
-    if(strchr(str,'\n')==NULL && !feof(stdin)){
-        //buffer overflow so extra input to be discarded
-        while((ch=getchar())!='\n' && ch!=EOF);
+    if(strchr(str,'\n')==NULL){
+        ch=getchar();
+        if(ch!='\n' && ch!=EOF){
+            //buffer overflow so extra input to be discarded
+            while((ch=getchar())!='\n' && ch!=EOF);
+            return -1;
+        }
     }
 
     str[strcspn(str,"\n")]='\0';
-    return str;
+    return 1;
 }
 
 int validateCreateCommand(char *input,int *capacity){
@@ -70,8 +72,8 @@ int validateGetCommand(char *input,int *key){
     }
     return 0;
 }
-int validateExitCommand(char *input){
-    if(strcmp(input,"exit")==0){
+int validateExitCommand(char *command){
+    if(strcmp(command,"exit")==0){
         return 1;
     }
     return 0;
@@ -98,7 +100,7 @@ struct LRUCache *createCache(int capacity){
 }
 
 int hashFunction(int key,int capacity){
-    return key%capacity;
+    return (unsigned int)key % (unsigned int)capacity;
 }
 
 struct queue *createQueueNode(int key,char *data){
@@ -280,25 +282,75 @@ char *get(struct LRUCache *cache,int key){
     return exist->qNodeAdd->data;
 }
 
+void freeCache(struct LRUCache *cache){
+    int i;
+    struct queue *currQueue;
+    struct queue *nextQueue;
+    struct hashmap *currHash;
+    struct hashmap *nextHash;
+
+    if(cache==NULL) return;
+
+    //Free all Queue nodes and their data
+    currQueue=cache->head;
+    while(currQueue!=NULL){
+        nextQueue=currQueue->next;
+        free(currQueue->data);
+        free(currQueue);
+        currQueue=nextQueue;
+    }
+
+    //Free all HashMap nodes
+    for(i=0;i<cache->capacity;i++){
+        currHash=cache->hashMapArray[i];
+        while(currHash!=NULL){
+            nextHash=currHash->nextHashEntry;
+            free(currHash);
+            currHash=nextHash;
+        }
+    }
+
+    //Free HashMap array and Cache structure
+    free(cache->hashMapArray);
+    free(cache);
+}
+
 int main(){
     struct LRUCache *cache=NULL;
-    char *input;
+    struct LRUCache *newCache;
+    char input[BUFFER_SIZE];
     char data[BUFFER_SIZE];
     char command[CMD_SIZE];
 
     int capacity;
     int key;
+    int status;
 
-    while((input=readLine())!=NULL){
+    while(1){
+
+        status=readLine(input);
+        if(status==0){
+            break;
+        }
+        if(status==-1){
+            printf("Input line too long\n");
+            continue;
+        }
 
         if(sscanf(input,"%49s",command)!=1){
-            free(input);
             continue;
         }
 
         if(strcmp(command,"createCache")==0){
             if(validateCreateCommand(input,&capacity)){
-                cache=createCache(capacity);
+                newCache=createCache(capacity);
+                if(newCache!=NULL){
+                    freeCache(cache);
+                    cache=newCache;
+                }
+                else{
+                    printf("Memory allocation failed.\n");
+                }
             }
             else{
                 printf("Invalid createCache command\n");
@@ -339,15 +391,17 @@ int main(){
             }
         }
 
-        else if(validateExitCommand(input)){
-            free(input);
-            break;
+        else if(strcmp(command,"exit")==0){
+            if(validateExitCommand(command)){
+                break;
+            }
         }
 
         else{
             printf("Invalid command\n");
         }
-        free(input);
     }
+
+    freeCache(cache);
     return 0;
 }
